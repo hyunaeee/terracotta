@@ -2,26 +2,23 @@ import { fileURLToPath } from "node:url";
 import { writeFile } from "node:fs/promises";
 import sharp from "sharp";
 
-// Trace the original four poses from the unmodified character sheet. The target
-// frames share a ground line and also match the crop used in the home screen.
+// The sprout and the original tree poses share a baseline and the home screen crop.
 const assets = new URL("../public/assets/", import.meta.url);
 const sheet = await sharp(fileURLToPath(new URL("terracotta-growth.png", assets)))
   .removeAlpha().raw().toBuffer({ resolveWithObject: true });
 const size = 128;
-const frames = [
-  { source: [170, 539, 117, 121], target: [50, 93, 28, 29], face: [59, 68, 108] },
-  { source: [473, 377, 168, 283], target: [43, 54, 42, 68], face: [54, 72, 104] },
-  { source: [794, 310, 270, 350], target: [31, 37, 66, 85], face: [56, 72, 103] },
-  { source: [1188, 188, 460, 477], target: [8, 6, 112, 116], face: [53, 73, 98] },
-];
+const frames = {
+  2: { source: [794, 310, 270, 350], target: [31, 37, 66, 85], face: [56, 72, 103] },
+  3: { source: [1188, 188, 460, 477], target: [8, 6, 112, 116], face: [53, 73, 98] },
+};
 
 const colors = {
   ink: "#573c32", dark: "#382b29", cheek: "#e08770", blush: "#f4af90",
   clayDeep: "#9f5340", clayShade: "#b7664b", clay: "#cd7b54",
-  claySun: "#df956b", glaze: "#f2b890", gleam: "#fff3c9",
+  claySun: "#df956b", shellLight: "#d78a60", glaze: "#f2b890", gleam: "#fff3c9",
   leafEdge: "#325c43", pine: "#416e4c", fern: "#558253", green: "#67975a",
   sage: "#80ab62", pear: "#9bc36e", lime: "#b4d97b", young: "#cee394",
-  berry: "#a25643", berrySun: "#dc885d", bark: "#b86c4b",
+  berry: "#a25643", berrySun: "#dc885d", bark: "#b86c4b", freckle: "#74432e",
 };
 const palette = Object.fromEntries(Object.entries(colors).map(([name, hex]) => [
   name, Buffer.from(hex.slice(1), "hex"),
@@ -65,6 +62,71 @@ function stamp(buffer, x, y, rows, inks, flip = false, clip) {
   }
 }
 
+// Both young poses use one shell drawing, including the three walnut spots.
+const shell = [
+  ".......oooooo.......",
+  ".....oohhhhhhoo.....",
+  "....ohhhhhhhhhho....",
+  "...ohhaaahhhhhhho...",
+  "..ohhaaahhhhhffcco..",
+  ".ohhaaahhhhhhffccco.",
+  ".ohhaahhhhhhhhcccco.",
+  "ohhhhhhhhhhffccffcco",
+  "ohhhhhhhcccffccffcco",
+  "ohhhhhccccccccccccco",
+  "occccwdcccccwdccccco",
+  "occccddcccccddccccco",
+  "osccccccccccccccccso",
+  "osccccccdccdccccccso",
+  ".osccccccddccccccso.",
+  ".osccccccccccccccso.",
+  "..ossccccccccccsso..",
+  "...osscccccccssso...",
+  "....oossssssssoo....",
+  "......oooooooo......",
+];
+const seedLeaves = [
+  "..ggggg........ggggg..",
+  ".glllllgg....gglllllg.",
+  "gllllllmlg..gmlmlllllg",
+  "gmllllmllg..gmlmllllmg",
+  ".gmlllllmlgglmlllllmg.",
+  "..gmmlllmgmmgmlllmmg..",
+  "...ggmmmmgmmgmmmmgg...",
+  ".....gggggmmggggg.....",
+  ".........glmg.........",
+  ".........glmg.........",
+  ".........glmg.........",
+  ".........glmg.........",
+  ".........glmg.........",
+  ".........gmmg.........",
+];
+const seedInks = {
+  o: palette.ink, s: palette.clayDeep, c: palette.clay, h: palette.shellLight,
+  a: palette.glaze, f: palette.freckle, d: palette.dark, w: palette.gleam,
+  g: palette.leafEdge, m: palette.sage, l: palette.lime,
+};
+
+function drawSeed(stage) {
+  const pixels = Buffer.alloc(size * size * 4);
+  function draw(rows, left, top, width) {
+    const scale = width / rows[0].length;
+    for (let y = 0; y < Math.round(rows.length * scale); y++) {
+      const row = rows[Math.floor(y / scale)];
+      for (let x = 0; x < width; x++) {
+        const color = seedInks[row[Math.floor(x / scale)]];
+        if (color) put(pixels, left + x, top + y, color);
+      }
+    }
+  }
+  if (stage === 0) draw(shell, 50, 94, 28);
+  else {
+    draw(shell, 44, 82, 40);
+    draw(seedLeaves, 42, 56, 44);
+  }
+  return pixels;
+}
+
 // Overlapping lobes have a lit ridge and a terraced underside. Coordinates are
 // normalized to fit both the young and mature canopy without scaling pixels.
 const lobes = [
@@ -94,66 +156,46 @@ function paintBase(material, stage) {
   const frame = frames[stage], [left, top, width] = frame.target;
   const [leftEye, rightEye, eyeY] = frame.face;
   const pixels = Buffer.alloc(size * size * 4);
-  const green = (x, y) => material[y * size + x] >= 3;
   for (let y = top; y < 122; y++) {
     for (let x = left; x < left + width; x++) {
       const m = material[y * size + x];
-      const sproutCrack = stage === 1 && y >= 87 && y < 98 && x >= 56 && x <= 64;
-      if (!m && !sproutCrack) continue;
+      if (!m) continue;
       let col = palette.ink;
       // Repaint the area around the original eyes before drawing the new face.
       const inFace = x >= leftEye - 3 && x <= rightEye + 3 && y >= eyeY - 3 && y <= eyeY + 8;
       const oldFruit = stage === 3 && y < 62 && m === 2;
       if (oldFruit) col = crownShade(x, y, frame, stage);
-      else if (m === 2 || inFace || sproutCrack && !m) {
-        const bodyHalf = [14, 21, 18, 25][stage];
+      else if (m === 2 || inFace) {
+        const bodyHalf = stage === 2 ? 18 : 25;
         const side = (x - 64) / bodyHalf;
         const lower = Math.max(0, y - eyeY - 1) / 22;
         const value = side + .55 * lower;
         col = value > .91 ? palette.clayDeep : value > .64 ? palette.clayShade :
           value < -.46 && lower < .32 ? palette.claySun : palette.clay;
         if (m === 2 && !material[(y + 2) * size + x]) col = palette.clayShade;
-        if (stage < 2) {
-          const dx = (x - 64 + bodyHalf * .24) / bodyHalf;
-          const dy = (y - eyeY + 6) / (stage === 0 ? 16 : 23);
-          const ring = dx * dx + dy * dy;
-          const glowX = (side + .49) / .62, glowY = (y - eyeY + 8) / (bodyHalf * .52);
-          col = glowX * glowX + glowY * glowY < 1 ? palette.claySun : palette.clay;
-          if (ring > .86 && (side > .12 || y > eyeY + 4)) col = ring > 1.18 ? palette.clayDeep : palette.clayShade;
-        }
       } else if (m >= 3) {
         const edge = !material[y * size + x - 1] || !material[(y + 1) * size + x] ||
           !material[y * size + x + 1] || !material[(y - 1) * size + x];
         if (edge) col = palette.leafEdge;
-        else if (stage < 2) col = m === 4 ? palette.lime : palette.green;
         else col = m === 4 ? palette.pear : crownShade(x, y, frame, stage, m === 3);
       }
       put(pixels, x, y, col);
     }
   }
-  if (stage === 1) {
-    const vein = { a: palette.young, b: palette.sage, c: palette.fern };
-    const leaf = ["aa.............", "..aaa..........", "...baaa........", "..b...aaa......", "....b....aaa...", ".......b....aac", "..........b..cc"];
-    stamp(pixels, 48, 57, leaf, vein, false, green);
-    stamp(pixels, 65, 56, leaf, vein, true, green);
-    stamp(pixels, 63, 69, [".a", ".a", "..", ".a", ".a"], vein, false, green);
-    stamp(pixels, 66, 74, ["....cc", "..cabb", ".cabb.", "cbbc..", "cc...."], vein);
-  }
   return pixels;
 }
 
 const leafMark = ["..aab", ".aabb", "aabcc", "bbcc.", "cc..."];
-const leaves = [
-  [], [],
-  [[48, 50], [69, 46], [79, 55], [38, 66], [53, 61], [65, 70], [84, 69], [48, 77], [78, 80]],
-  [[28, 31], [45, 23], [59, 15], [73, 24], [87, 29], [53, 38], [21, 52],
+const leaves = {
+  2: [[48, 50], [69, 46], [79, 55], [38, 66], [53, 61], [65, 70], [84, 69], [48, 77], [78, 80]],
+  3: [[28, 31], [45, 23], [59, 15], [73, 24], [87, 29], [53, 38], [21, 52],
     [39, 51], [65, 49], [80, 43], [98, 43], [106, 58], [86, 65],
     [31, 69], [44, 61], [59, 61], [97, 75]],
-];
-const barkMarks = [
-  [[53, 101]], [[50, 94], [73, 100]], [[55, 84], [69, 92], [50, 112]],
-  [[48, 80], [57, 84], [73, 87], [47, 106], [70, 112], [80, 110]],
-];
+};
+const barkMarks = {
+  2: [[55, 84], [69, 92], [50, 112]],
+  3: [[48, 80], [57, 84], [73, 87], [47, 106], [70, 112], [80, 110]],
+};
 
 function surface(pixels, material, stage) {
   const green = (x, y) => material[y * size + x] >= 3;
@@ -169,18 +211,19 @@ function surface(pixels, material, stage) {
     }, false, clay);
   }
   const [lx, rx, y] = frames[stage].face;
-  const small = stage === 0;
-  const eye = small ? [".dd", "wdd", "ddd", ".bb"] : [".ddd.", "dwwdd", "dwddd", "ddddd", "dddbd", ".bbb."];
+  const eye = [".ddd.", "dwwdd", "dwddd", "ddddd", "dddbd", ".bbb."];
   const eyeColors = { d: palette.dark, b: palette.ink, w: palette.gleam };
-  for (const x of [lx, rx]) stamp(pixels, x - (small ? 1 : 2), y, eye, eyeColors);
-  const cheek = small ? ["hh", "ss"] : [".hhh.", "hsshs", ".sss."];
+  for (const x of [lx, rx]) stamp(pixels, x - 2, y, eye, eyeColors);
+  const cheek = [".hhh.", "hsshs", ".sss."];
   const cheekColors = { h: palette.blush, s: palette.cheek };
-  stamp(pixels, lx - (small ? 4 : 7), y + 4, cheek, cheekColors, false, clay);
+  stamp(pixels, lx - 7, y + 4, cheek, cheekColors, false, clay);
   stamp(pixels, rx + 3, y + 4, cheek, cheekColors, true, clay);
-  const mouth = small ? ["d.d", ".d."] : ["d...d", ".ddd."];
-  stamp(pixels, Math.floor((lx + rx - mouth[0].length + 1) / 2), y + (small ? 4 : 6), mouth, { d: palette.ink });
-  const glints = [[55, 99], [51, 94], [54, 88], [48, 89]];
-  stamp(pixels, ...glints[stage], [".aaa", "aa..", "a..."], { a: palette.glaze }, false, clay);
+  const mouth = ["d...d", ".ddd."];
+  stamp(pixels, Math.floor((lx + rx - mouth[0].length + 1) / 2), y + 6, mouth, { d: palette.ink });
+  const glint = stage === 2 ? [54, 88] : [48, 89];
+  stamp(pixels, ...glint, [".aaa", "aa..", "a..."], { a: palette.glaze }, false, clay);
+  const freckleX = stage === 2 ? 65 : 68;
+  stamp(pixels, freckleX, y - 11, ["...ff...", "...ff...", "........", "ff...ff.", "ff...ff."], { f: palette.freckle }, false, clay);
 }
 
 // Each species grows a different flower shape: rounded cherry petals, pointed
@@ -200,7 +243,7 @@ const species = {
   },
 };
 const blooms = [
-  [], [[66, 52], [74, 68]],
+  [], [[71, 55], [74, 65]],
   [[47, 49], [66, 40], [78, 54], [41, 67], [66, 66], [80, 76]],
   [[30, 29], [52, 20], [72, 14], [86, 31], [23, 48], [43, 44],
     [61, 38], [78, 52], [101, 48], [36, 64], [58, 57], [89, 70], [109, 60]],
@@ -210,7 +253,7 @@ function blossom(pixels, variant, stage) {
   const { motif, inks } = species[variant];
   const colors = Object.fromEntries(["b", "h", "p", "s", "c"].map((k, i) => [k, Buffer.from(inks[i].slice(1), "hex")]));
   if (stage === 0) {
-    stamp(pixels, 67, 97, [".bb", "bhp", ".bb"], colors);
+    stamp(pixels, 56, 96, [".bb", "bhp", ".bb"], colors);
     return;
   }
   blooms[stage].forEach(([x,y], i) => {
@@ -224,10 +267,14 @@ function blossom(pixels, variant, stage) {
 }
 
 const fruit = [".ll...", "..lss.", ".shpps", "shhppb", "spppbb", ".sbbb."];
-for (let stage = 0; stage < frames.length; stage++) {
-  const material = trace(stage);
-  const base = paintBase(material, stage);
-  surface(base, material, stage);
+for (let stage = 0; stage < 4; stage++) {
+  let base;
+  if (stage <= 1) base = drawSeed(stage);
+  else {
+    const material = trace(stage);
+    base = paintBase(material, stage);
+    surface(base, material, stage);
+  }
   for (const variant of ["stage", ...Object.keys(species)]) {
     const pixels = Buffer.from(base);
     if (stage === 3 && variant === "stage") {
