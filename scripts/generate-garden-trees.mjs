@@ -74,11 +74,11 @@ const shell = [
   "ohhhhhhhhhhffccffcco",
   "ohhhhhhhcccffccffcco",
   "ohhhhhccccccccccccco",
-  "occccwdcccccwdccccco",
-  "occccddcccccddccccco",
+  "occcccccccccccccccco",
+  "occcccccccccccccccco",
   "osccccccccccccccccso",
-  "osccccccdccdccccccso",
-  ".osccccccddccccccso.",
+  "osccccccccccccccccso",
+  ".osccccccccccccccso.",
   ".osccccccccccccccso.",
   "..ossccccccccccsso..",
   "...osscccccccssso...",
@@ -103,7 +103,7 @@ const seedLeaves = [
 ];
 const seedInks = {
   o: palette.ink, s: palette.clayDeep, c: palette.clay, h: palette.shellLight,
-  a: palette.glaze, f: palette.freckle, d: palette.dark, w: palette.gleam,
+  a: palette.glaze, f: palette.freckle,
   g: palette.leafEdge, m: palette.sage, l: palette.lime,
 };
 
@@ -267,6 +267,12 @@ function blossom(pixels, variant, stage) {
 }
 
 const fruit = [".ll...", "..lss.", ".shpps", "shhppb", "spppbb", ".sbbb."];
+// Sampled from the selected seed and sprout portraits. Place each face on the
+// final sprite grid so its small catchlights and shallow smile survive scaling.
+const youngFaces = [
+  { input: fileURLToPath(new URL("./art/seed-face.png", import.meta.url)), left: 115, top: 215 },
+  { input: fileURLToPath(new URL("./art/sprout-face.png", import.meta.url)), left: 108, top: 202 },
+];
 for (let stage = 0; stage < 4; stage++) {
   let base;
   if (stage <= 1) base = drawSeed(stage);
@@ -282,8 +288,10 @@ for (let stage = 0; stage < 4; stage++) {
       for (const [x,y] of [[32, 41], [61, 26], [92, 53]]) stamp(pixels, x, y, fruit, inks);
     }
     if (variant !== "stage") blossom(pixels, variant, stage);
-    await sharp(pixels, { raw: { width: size, height: size, channels: 4 } })
-      .resize(256, 256, { kernel: sharp.kernel.nearest }).png({ palette: true, dither: 0 })
+    const sprite = sharp(pixels, { raw: { width: size, height: size, channels: 4 } })
+      .resize(256, 256, { kernel: sharp.kernel.nearest });
+    if (stage <= 1) sprite.composite([youngFaces[stage]]);
+    await sprite.png({ palette: true, dither: 0 })
       .toFile(fileURLToPath(new URL(`terracotta-${variant}-${stage}.png`, assets)));
   }
 }
