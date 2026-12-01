@@ -88,14 +88,11 @@ const shell = [
 const seedLeaves = [
   "..ggggg........ggggg..",
   ".glllllgg....gglllllg.",
-  "gllllllmlg..gmlmlllllg",
-  "gmllllmllg..gmlmllllmg",
-  ".gmlllllmlgglmlllllmg.",
-  "..gmmlllmgmmgmlllmmg..",
-  "...ggmmmmgmmgmmmmgg...",
-  ".....gggggmmggggg.....",
-  ".........glmg.........",
-  ".........glmg.........",
+  "gllllllllg..gllllllllg",
+  "gmllllllmlgglmllllllmg",
+  ".gmmllllmgmmgmllllmmg.",
+  "..ggmmmmggmmggmmmmgg..",
+  "....gggg.gmmg.gggg....",
   ".........glmg.........",
   ".........glmg.........",
   ".........glmg.........",
@@ -122,7 +119,7 @@ function drawSeed(stage) {
   if (stage === 0) draw(shell, 50, 94, 28);
   else {
     draw(shell, 44, 82, 40);
-    draw(seedLeaves, 42, 56, 44);
+    draw(seedLeaves, 42, 62, 44);
   }
   return pixels;
 }
@@ -243,7 +240,7 @@ const species = {
   },
 };
 const blooms = [
-  [], [[71, 55], [74, 65]],
+  [], [[71, 61], [74, 69]],
   [[47, 49], [66, 40], [78, 54], [41, 67], [66, 66], [80, 76]],
   [[30, 29], [52, 20], [72, 14], [86, 31], [23, 48], [43, 44],
     [61, 38], [78, 52], [101, 48], [36, 64], [58, 57], [89, 70], [109, 60]],
